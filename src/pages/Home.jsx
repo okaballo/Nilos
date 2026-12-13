@@ -1,9 +1,10 @@
 import { useRef } from 'react'
-import { motion } from 'motion/react'
+import { motion, useTransform } from 'motion/react'
 import { Link } from 'react-router'
 import { latest, top } from '../content/site.js'
 import { image } from '../lib/image.js'
 import { useLang } from '../lib/lang.js'
+import { useIntro } from '../lib/useIntro.js'
 import { Water } from '../components/Water.jsx'
 import { Artists } from '../components/Artists.jsx'
 import { Featured } from '../components/Featured.jsx'
@@ -11,24 +12,27 @@ import { Reeds } from '../components/Reeds.jsx'
 import { River } from '../components/River.jsx'
 import { ArtistForm } from '../components/ArtistForm.jsx'
 
-const rise = (delay) => ({
+const rise = (ready, delay) => ({
   initial: { opacity: 0, y: 18 },
-  animate: { opacity: 1, y: 0 },
+  animate: ready ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 },
   transition: { type: 'spring', bounce: 0, duration: 0.9, delay },
 })
 
 function Hero() {
   const { t, to } = useLang()
   const logo = useRef(null)
+  const { playing, arrived, progress } = useIntro(logo)
+  const night = useTransform(progress, [0, 0.45], [1, 0])
   return (
     <section className="hero">
-      <Water logoRef={logo} />
+      <Water logoRef={logo} progress={progress} />
+      {playing && <motion.div className="night" style={{ opacity: night }} />}
       <div className="hero-inner wrap">
         <img ref={logo} className="hero-logo" src={image('logo')} alt="" width="681" height="590" fetchPriority="high" />
         <div className="hero-text">
-          <motion.h1 {...rise(0.1)}>{t.welcome}</motion.h1>
-          <motion.p {...rise(0.2)}>{t.intro}</motion.p>
-          <motion.div className="actions" {...rise(0.3)}>
+          <motion.h1 {...rise(arrived, 0.1)}>{t.welcome}</motion.h1>
+          <motion.p {...rise(arrived, 0.2)}>{t.intro}</motion.p>
+          <motion.div className="actions" {...rise(arrived, 0.3)}>
             <a className="button" href={latest[0].youtube} target="_blank" rel="noreferrer">
               {t.listenLatest} <span className="sr-only">{t.newTab}</span>
             </a>

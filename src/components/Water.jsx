@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { sunk } from '../lib/useIntro.js'
 
 const RIPPLES = 6
 
@@ -78,7 +79,7 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 
-function start(canvas, logoImg) {
+function start(canvas, logoImg, progress) {
   const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'low-power' })
   if (!gl) return null
   const program = gl.createProgram()
@@ -114,6 +115,8 @@ function start(canvas, logoImg) {
   let scale = 1
   let time = 8
   let nextDrop = 0
+  let lastSplash = 0
+  let rest = { x: 0, bottom: 0, w: 0, h: 0 } // where the logo sits once it has risen, in canvas pixels
 
   return {
     measure() {
@@ -124,17 +127,27 @@ function start(canvas, logoImg) {
       canvas.height = Math.round(box.height * scale)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.uniform2f(at.size, canvas.width, canvas.height)
-      const bottom = (box.bottom - l.bottom) * scale
-      gl.uniform4f(at.box, (l.left - box.left) * scale, bottom, l.width * scale, l.height * scale)
-      gl.uniform1f(at.horizon, bottom - l.height * scale * 0.06)
+      const h = l.height * scale
+      rest = { x: (l.left - box.left) * scale, bottom: (box.bottom - l.bottom) * scale + sunk(progress.get()) * h, w: l.width * scale, h }
+      gl.uniform1f(at.horizon, rest.bottom - h * 0.06)
+    },
+    ripple(x, y) {
+      drops[nextDrop] = { x, y, born: time }
+      nextDrop = (nextDrop + 1) % RIPPLES
     },
     drop(clientX, clientY) {
       const box = canvas.getBoundingClientRect()
-      drops[nextDrop] = { x: (clientX - box.left) * scale, y: (box.bottom - clientY) * scale, born: time }
-      nextDrop = (nextDrop + 1) % RIPPLES
+      this.ripple((clientX - box.left) * scale, (box.bottom - clientY) * scale)
     },
     draw(seconds) {
       time += seconds
+      const p = progress.get()
+      gl.uniform4f(at.box, rest.x, rest.bottom - sunk(p) * rest.h, rest.w, rest.h)
+      // The logo stirs the water while it comes up
+      if (p > 0.05 && p < 0.9 && time - lastSplash > 0.28) {
+        lastSplash = time
+        this.ripple(rest.x + rest.w * (0.2 + 0.6 * Math.random()), rest.bottom - rest.h * 0.12)
+      }
       gl.uniform1f(at.time, time)
       gl.uniform3fv(at.drops, drops.flatMap((d) => [d.x, d.y, time - d.born < 5 ? time - d.born : -1]))
       gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -144,7 +157,7 @@ function start(canvas, logoImg) {
 }
 
 // Draws the water behind the welcome section. Without WebGL the CSS gradient on .hero stays visible.
-export function Water({ logoRef }) {
+export function Water({ logoRef, progress }) {
   const host = useRef(null)
 
   useEffect(() => {
@@ -191,7 +204,7 @@ export function Water({ logoRef }) {
 
     logoImg.decode().then(() => {
       if (gone) return
-      water = start(canvas, logoImg)
+      water = start(canvas, logoImg, progress)
       if (!water) return canvas.remove()
       resize.observe(hero)
       resize.observe(logoImg)
@@ -212,7 +225,7 @@ export function Water({ logoRef }) {
       water?.stop()
       canvas.remove()
     }
-  }, [logoRef])
+  }, [logoRef, progress])
 
   return <div ref={host} className="water" aria-hidden="true" />
 }
