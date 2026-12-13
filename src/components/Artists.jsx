@@ -53,7 +53,8 @@ export function Artists() {
       clearTimeout(rest)
       el.removeEventListener('wheel', onWheel)
     }
-  })
+    // Not on every render: that would cancel `rest` and leave a photo stuck half-way.
+  }, [side, still])
 
   const onKeyDown = (e) => {
     const step = { ArrowRight: side, ArrowLeft: -side }[e.key]

@@ -5,6 +5,10 @@ const RIPPLES = 6
 
 const vertex = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'
 
+// The water is soft, so it does not need every pixel of a large screen or more than 60 pictures a second.
+const MAX_PIXELS = 1.5e6
+const FRAME = 15
+
 // Night sky, a horizon, and water that mirrors the logo and catches its light.
 const fragment = `
 precision highp float;
@@ -79,7 +83,7 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 
-function start(canvas, logoImg, progress) {
+async function start(canvas, logoImg, progress) {
   const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'low-power' })
   if (!gl) return null
   const program = gl.createProgram()
@@ -90,6 +94,11 @@ function start(canvas, logoImg, progress) {
     gl.attachShader(program, shader)
   }
   gl.linkProgram(program)
+  // Asking for the result too early freezes the page until the graphics chip is done.
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
+  while (parallel && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+    await new Promise(requestAnimationFrame)
+  }
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     console.error('Water shader:', gl.getProgramInfoLog(program))
     return null
@@ -122,7 +131,7 @@ function start(canvas, logoImg, progress) {
     measure() {
       const box = canvas.getBoundingClientRect()
       const l = logoImg.getBoundingClientRect()
-      scale = Math.min(window.devicePixelRatio, 1.5)
+      scale = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(MAX_PIXELS / (box.width * box.height)))
       canvas.width = Math.round(box.width * scale)
       canvas.height = Math.round(box.height * scale)
       gl.viewport(0, 0, canvas.width, canvas.height)
@@ -175,8 +184,10 @@ export function Water({ logoRef, progress }) {
 
     const tick = (now) => {
       frame = 0
-      water.draw(Math.min((now - last) / 1000, 0.05))
-      last = now
+      if (now - last >= FRAME || progress.get() < 1) {
+        water.draw(Math.min((now - last) / 1000, 0.05))
+        last = now
+      }
       if (visible && !reduced.matches) frame = requestAnimationFrame(tick)
     }
     const wake = () => {
@@ -202,9 +213,9 @@ export function Water({ logoRef, progress }) {
       water.drop(e.clientX, e.clientY)
     }
 
-    logoImg.decode().then(() => {
-      if (gone) return
-      water = start(canvas, logoImg, progress)
+    logoImg.decode().then(() => start(canvas, logoImg, progress)).then((made) => {
+      if (gone) return made?.stop()
+      water = made
       if (!water) return canvas.remove()
       resize.observe(hero)
       resize.observe(logoImg)

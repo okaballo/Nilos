@@ -27,7 +27,7 @@ export function ArtistForm() {
   }
   const onInput = (e) => {
     setChecked(false)
-    setBad(bad.filter((name) => name !== e.target.name))
+    if (bad.includes(e.target.name)) setBad(bad.filter((name) => name !== e.target.name))
   }
 
   return (

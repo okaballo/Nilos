@@ -50,23 +50,24 @@ export function River({ releases }) {
           </g>
         </svg>
         <ol>
-          {releases.map((r, i) => <Stop key={r.id} release={r} stop={STOPS[i]} still={still} />)}
+          {releases.map((r, i) => <Stop key={r.id} release={r} index={i} drawn={drawn} still={still} />)}
         </ol>
       </div>
     </div>
   )
 }
 
-function Stop({ release: r, stop, still }) {
+function Stop({ release: r, index, drawn, still }) {
   const { lang, t, names } = useLang()
-  const item = useRef(null)
-  // Phones only: each stop lights its own stretch of the line as it passes the same height on screen,
-  // so together they fill as one river.
-  const { scrollYProgress } = useScroll({ target: item, offset: ['start 65%', 'end 65%'] })
-  const clipPath = useTransform(scrollYProgress, (p) => `inset(0 0 ${(1 - p) * 100}% 0)`)
+  const stop = STOPS[index]
+  // Phones only: the rows are equally tall, so each one lights its own sixth of the line.
+  const clipPath = useTransform(drawn, (p) => {
+    const lit = Math.min(1, Math.max(0, p * STOPS.length - index))
+    return `inset(0 0 ${(1 - lit) * 100}% 0)`
+  })
 
   return (
-    <li ref={item}>
+    <li>
       <motion.span className="stream" style={{ clipPath: still ? 'none' : clipPath }} />
       <svg className="star" style={pct(stop.star)} viewBox="-12 -12 24 24" aria-hidden="true">
         <path d="M0-12C1.6-3.6 3.6-1.6 12 0 3.6 1.6 1.6 3.6 0 12-1.6 3.6-3.6 1.6-12 0-3.6-1.6-1.6-3.6 0-12z" />
